@@ -37,22 +37,23 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         # Download the file
         file = await context.bot.get_file(document.file_id)
-        file_path = f"downloads_{document.file_id}.txt"
+        file_path = f"temp_{document.file_id}.txt"
         await file.download_to_drive(file_path)
 
         extracted_data = []
 
         # Read and parse the file
+        # We use errors='ignore' to handle messy characters in the long hash strings
         with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
             for line in f:
                 line = line.strip()
-                if not line:
+                if not line or '|' not in line:
                     continue
                 
                 # Split by pipe '|'
                 parts = line.split('|')
                 
-                # Ensure we have at least email and password
+                # We only need the first two columns (Email and Password)
                 if len(parts) >= 2:
                     email = parts[0].strip()
                     password = parts[1].strip()
@@ -61,17 +62,17 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         "Password": password
                     })
 
-        # Cleanup the downloaded txt file
+        # Remove the temporary downloaded txt file
         if os.path.exists(file_path):
             os.remove(file_path)
 
         if not extracted_data:
-            await status_message.edit_text("❌ No valid data found in the file.")
+            await status_message.edit_text("❌ No valid data found in the file. Ensure lines use the '|' separator.")
             return
 
         # Create Excel file using pandas
         df = pd.DataFrame(extracted_data)
-        output_filename = f"Extracted_{document.file_name.replace('.txt', '.xlsx')}"
+        output_filename = f"Extracted_Accounts.xlsx"
         df.to_excel(output_filename, index=False)
 
         # Send the Excel file back
@@ -79,7 +80,7 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.message.reply_document(
                 document=excel_file,
                 filename=output_filename,
-                caption=f"✅ Extracted {len(extracted_data)} accounts successfully."
+                caption=f"✅ Done! Extracted {len(extracted_data)} accounts."
             )
 
         # Cleanup the generated excel file
@@ -90,7 +91,7 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     except Exception as e:
         logging.error(f"Error processing file: {e}")
-        await status_message.edit_text(f"⚠️ An error occurred while processing: {str(e)}")
+        await status_message.edit_text(f"⚠️ An error occurred: {str(e)}")
 
 if __name__ == '__main__':
     # Initialize the application
@@ -98,7 +99,8 @@ if __name__ == '__main__':
     
     # Add handlers
     application.add_handler(CommandHandler("start", start))
-    application.add_handler(MessageHandler(filters.Document.ALL, handle_document))
+    application.add_handler(MessageHandler(filters.Document.FileExtension("txt"), handle_document))
     
-    print("Bot is running...")
+    print("--- Bot is running ---")
+    print("Press Ctrl+C to stop.")
     application.run_polling()
