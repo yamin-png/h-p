@@ -1,0 +1,8 @@
+# requirements.txt for Hotmail Data Extractor Bot
+
+python-telegram-bot==21.4
+pandas==2.2.2
+openpyxl==3.1.5
+
+# Optional but recommended for better logging and environment management
+python-dotenv==1.0.1
